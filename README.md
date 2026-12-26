@@ -4,6 +4,17 @@ Scheduled job that copies Firefly III attachments (receipts, PDFs, images) into 
 
 Inspired by [davidahill/railway-mysql-backup](https://github.com/davidahill/railway-mysql-backup).
 
+## Deploy on Railway
+
+<!--
+  After this repository is published as a Railway template, replace
+  REPLACE_WITH_TEMPLATE_CODE in the URL below with the template code
+  (or slug) from the template's share page.
+-->
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/REPLACE_WITH_TEMPLATE_CODE)
+
+The template creates this cron service and a Railway Bucket, then wires the bucket credentials in as reference variables. You supply the Firefly III URL and a personal access token.
+
 ## What it does
 
 On each run the job:
@@ -23,30 +34,61 @@ Firefly III on Railway keeps uploads on a volume that is mounted only on the Fir
 
 The backup therefore talks only to Firefly's HTTP API. The download endpoint returns the original file bytes. Older Firefly III releases encrypted attachments on disk with `APP_KEY`; the API is the supported way to obtain a usable copy either way. This job never mounts or reads the upload volume.
 
-## Railway deploy
+## Railway template setup
 
-1. In the Railway project that already runs Firefly III, create a **new service** from this GitHub repository (`jozefbonnar/firefly-attachments-s3-backup`).
+Recommended composition:
+
+- This service, built from the repository `Dockerfile`.
+- A Railway Bucket for the attachment copies.
+
+Set these variables on the backup service. Replace `<bucket>` with the bucket's name in the template, and `<firefly-service>` with the Firefly III service name when Firefly runs in the same project.
+
+| Variable | Value |
+| --- | --- |
+| `S3_BUCKET` | `${{<bucket>.BUCKET}}` |
+| `S3_ACCESS_KEY_ID` | `${{<bucket>.ACCESS_KEY_ID}}` |
+| `S3_SECRET_ACCESS_KEY` | `${{<bucket>.SECRET_ACCESS_KEY}}` |
+| `S3_ENDPOINT` | `${{<bucket>.ENDPOINT}}` |
+| `S3_REGION` | `${{<bucket>.REGION}}` |
+| `S3_FORCE_PATH_STYLE` | `false` |
+| `FIREFLY_URL` | User-supplied. Same-project example: `http://${{<firefly-service>.RAILWAY_PRIVATE_DOMAIN}}:8080` |
+| `FIREFLY_PAT` | Required user-supplied secret |
+
+Railway buckets use virtual-host style URLs, so `S3_FORCE_PATH_STYLE` must be `false`.
+
+`FIREFLY_URL` is the Firefly III base URL with no API path. When Firefly is in another project or outside Railway, enter its public HTTPS URL.
+
+Create `FIREFLY_PAT` in Firefly III under **Options → Profile → OAuth → Personal Access Tokens**. Mark it as a required secret on the template so each deploy asks for it.
+
+Cron schedule: `0 3 * * *` (daily at 03:00 UTC). Restart policy: **Never**. The process must exit when the run finishes, otherwise Railway skips the next cron tick.
+
+`railway.json` sets those cron and restart defaults. Confirm both values on the service after deploy; new Railway services are also configured from the dashboard.
+
+Optional: `S3_PREFIX` (for example `firefly-attachments`) keeps the files in a folder inside the bucket.
+
+## Manual Railway deploy
+
+1. In the Railway project that already runs Firefly III, create a **new service** from this GitHub repository.
 2. Railway will build the included `Dockerfile`.
-3. Open the new service → **Variables** and set the values in the table below. Point `FIREFLY_URL` at Firefly's private Railway URL when both services share a project, for example `http://<firefly-service>.railway.internal:8080`.
-4. Open **Settings** → **Cron Schedule** and set `0 3 * * *` (daily at 03:00 UTC) or another expression. `railway.json` also declares that default, but new Railway services are configured from the dashboard; confirm the schedule is saved on the service.
-5. Leave the restart policy at **Never**. The process must exit when the run finishes, otherwise Railway will skip the next cron tick.
-6. Trigger a first run from the service (or wait for the schedule) and check the logs for a `Summary:` line.
-
-The Firefly personal access token is created in Firefly III under **Options → Profile → OAuth → Personal Access Tokens**.
+3. Add a Railway Bucket, or use your own S3-compatible storage (see below).
+4. Open the new service → **Variables** and set the values in the table above, or the bring-your-own-storage examples.
+5. Open **Settings** → **Cron Schedule** and set `0 3 * * *` (daily at 03:00 UTC) or another expression. Confirm the schedule is saved on the service.
+6. Leave the restart policy at **Never**.
+7. Trigger a first run from the service (or wait for the schedule) and check the logs for a `Summary:` line.
 
 ### Environment variables
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `FIREFLY_URL` | yes | | Firefly III base URL, no path. Private Railway URL is preferred. |
+| `FIREFLY_URL` | yes | | Firefly III base URL, no path. Private Railway URL is preferred when both services share a project. |
 | `FIREFLY_PAT` | yes | | Personal access token. Sent as `Authorization: Bearer …`. |
 | `S3_BUCKET` | yes | | Destination bucket name. |
 | `S3_ACCESS_KEY_ID` | yes | | Access key for the bucket. |
 | `S3_SECRET_ACCESS_KEY` | yes | | Secret key for the bucket. |
-| `S3_REGION` | no | `us-east-1` | Signing region. Use `auto` for Cloudflare R2. |
+| `S3_REGION` | no | `us-east-1` | Signing region. Use `auto` for Cloudflare R2. Railway buckets report their own region. |
 | `S3_ENDPOINT` | no | empty | Custom S3 endpoint. Leave empty for AWS S3. |
 | `S3_PREFIX` | no | empty | Folder inside the bucket, e.g. `firefly-attachments`. |
-| `S3_FORCE_PATH_STYLE` | no | path-style if `S3_ENDPOINT` is set | `true`/`false`. Path-style is `endpoint/bucket/key`. |
+| `S3_FORCE_PATH_STYLE` | no | path-style if `S3_ENDPOINT` is set | `true`/`false`. Path-style is `endpoint/bucket/key`. Set `false` for Railway buckets. |
 | `PRUNE_DELETED` | no | `false` | When `true`, delete bucket objects whose attachments no longer exist in Firefly. |
 | `DRY_RUN` | no | `false` | Plan the run without downloading, uploading, writing `index.json`, or pruning. `--dry-run` does the same. |
 | `LOOKUP_TRANSACTIONS` | no | `true` | Fetch date and description for `TransactionJournal` attachments. Lookups are cached per journal. |
@@ -63,7 +105,7 @@ Copy [`.env.example`](.env.example) for local runs. Never commit a filled-in `.e
 ```bash
 S3_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
 S3_REGION=auto
-S3_BUCKET=firefly-attachments
+S3_BUCKET=<bucket-name>
 S3_ACCESS_KEY_ID=<R2 access key id>
 S3_SECRET_ACCESS_KEY=<R2 secret access key>
 S3_PREFIX=firefly-attachments
@@ -76,7 +118,7 @@ Create an R2 API token with Object Read & Write on that bucket. Region must be `
 ```bash
 S3_ENDPOINT=https://s3.<region>.backblazeb2.com
 S3_REGION=<region>
-S3_BUCKET=firefly-attachments
+S3_BUCKET=<bucket-name>
 S3_ACCESS_KEY_ID=<B2 application key id>
 S3_SECRET_ACCESS_KEY=<B2 application key>
 S3_PREFIX=firefly-attachments
@@ -90,7 +132,7 @@ Use an application key, not the master key. The region is the second label of th
 ```bash
 S3_ENDPOINT=
 S3_REGION=eu-west-1
-S3_BUCKET=firefly-attachments
+S3_BUCKET=<bucket-name>
 S3_ACCESS_KEY_ID=<IAM access key id>
 S3_SECRET_ACCESS_KEY=<IAM secret access key>
 S3_PREFIX=firefly-attachments
@@ -147,3 +189,7 @@ Firefly on Railway can be asleep or slow. Listing, download, and journal request
 | `0` | Every attachment was uploaded or skipped. |
 | `1` | Configuration error, listing failure, or at least one attachment failed. |
 | `3` | Unexpected crash. |
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Jozef Bonnar.

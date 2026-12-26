@@ -50,11 +50,10 @@ Set these variables on the backup service. Replace `<bucket>` with the bucket's 
 | `S3_SECRET_ACCESS_KEY` | `${{<bucket>.SECRET_ACCESS_KEY}}` |
 | `S3_ENDPOINT` | `${{<bucket>.ENDPOINT}}` |
 | `S3_REGION` | `${{<bucket>.REGION}}` |
-| `S3_FORCE_PATH_STYLE` | `false` |
 | `FIREFLY_URL` | User-supplied. Same-project example: `http://${{<firefly-service>.RAILWAY_PRIVATE_DOMAIN}}:8080` |
 | `FIREFLY_PAT` | Required user-supplied secret |
 
-Railway buckets use virtual-host style URLs, so `S3_FORCE_PATH_STYLE` must be `false`.
+Leave `S3_PREFIX` and `S3_FORCE_PATH_STYLE` unset on a template deploy. The job then stores files under `firefly-attachments/` and uses virtual-hosted style, which Railway buckets need.
 
 `FIREFLY_URL` is the Firefly III base URL with no API path. When Firefly is in another project or outside Railway, enter its public HTTPS URL.
 
@@ -64,7 +63,10 @@ Cron schedule: `0 3 * * *` (daily at 03:00 UTC). Restart policy: **Never**. The 
 
 `railway.json` sets those cron and restart defaults. Confirm both values on the service after deploy; new Railway services are also configured from the dashboard.
 
-Optional: `S3_PREFIX` (for example `firefly-attachments`) keeps the files in a folder inside the bucket.
+Optional advanced overrides:
+
+- `S3_PREFIX`: folder inside the bucket. Default `firefly-attachments`. An explicitly empty value stores objects at the bucket root.
+- `S3_FORCE_PATH_STYLE`: default `false` (virtual-hosted). Set `true` for MinIO or another endpoint that needs path-style URLs.
 
 ## Manual Railway deploy
 
@@ -87,8 +89,8 @@ Optional: `S3_PREFIX` (for example `firefly-attachments`) keeps the files in a f
 | `S3_SECRET_ACCESS_KEY` | yes | | Secret key for the bucket. |
 | `S3_REGION` | no | `us-east-1` | Signing region. Use `auto` for Cloudflare R2. Railway buckets report their own region. |
 | `S3_ENDPOINT` | no | empty | Custom S3 endpoint. Leave empty for AWS S3. |
-| `S3_PREFIX` | no | empty | Folder inside the bucket, e.g. `firefly-attachments`. |
-| `S3_FORCE_PATH_STYLE` | no | path-style if `S3_ENDPOINT` is set | `true`/`false`. Path-style is `endpoint/bucket/key`. Set `false` for Railway buckets. |
+| `S3_PREFIX` | no | `firefly-attachments` | Folder inside the bucket. Unset uses the default. An explicitly empty value stores objects at the bucket root. |
+| `S3_FORCE_PATH_STYLE` | no | `false` | Virtual-hosted style by default, including when `S3_ENDPOINT` is set. Set `true` for MinIO or other path-style endpoints. |
 | `PRUNE_DELETED` | no | `false` | When `true`, delete bucket objects whose attachments no longer exist in Firefly. |
 | `DRY_RUN` | no | `false` | Plan the run without downloading, uploading, writing `index.json`, or pruning. `--dry-run` does the same. |
 | `LOOKUP_TRANSACTIONS` | no | `true` | Fetch date and description for `TransactionJournal` attachments. Lookups are cached per journal. |
@@ -108,10 +110,9 @@ S3_REGION=auto
 S3_BUCKET=<bucket-name>
 S3_ACCESS_KEY_ID=<R2 access key id>
 S3_SECRET_ACCESS_KEY=<R2 secret access key>
-S3_PREFIX=firefly-attachments
 ```
 
-Create an R2 API token with Object Read & Write on that bucket. Region must be `auto`.
+Create an R2 API token with Object Read & Write on that bucket. Region must be `auto`. Virtual-hosted style is the default; set `S3_FORCE_PATH_STYLE=true` only if a client or network path requires it. `S3_PREFIX` defaults to `firefly-attachments`.
 
 ### Backblaze B2
 
@@ -121,11 +122,9 @@ S3_REGION=<region>
 S3_BUCKET=<bucket-name>
 S3_ACCESS_KEY_ID=<B2 application key id>
 S3_SECRET_ACCESS_KEY=<B2 application key>
-S3_PREFIX=firefly-attachments
-S3_FORCE_PATH_STYLE=true
 ```
 
-Use an application key, not the master key. The region is the second label of the bucket endpoint, for example `us-west-004`.
+Use an application key, not the master key. The region is the second label of the bucket endpoint, for example `us-west-004`. Virtual-hosted style is the default and works for bucket names without dots. Set `S3_FORCE_PATH_STYLE=true` if the bucket name contains a period. `S3_PREFIX` defaults to `firefly-attachments`.
 
 ### AWS S3
 
@@ -135,11 +134,9 @@ S3_REGION=eu-west-1
 S3_BUCKET=<bucket-name>
 S3_ACCESS_KEY_ID=<IAM access key id>
 S3_SECRET_ACCESS_KEY=<IAM secret access key>
-S3_PREFIX=firefly-attachments
-S3_FORCE_PATH_STYLE=false
 ```
 
-Leave `S3_ENDPOINT` empty so the AWS SDK uses the regional S3 endpoint.
+Leave `S3_ENDPOINT` empty so the AWS SDK uses the regional S3 endpoint. Virtual-hosted style and the `firefly-attachments` prefix are the defaults.
 
 ## Bucket layout
 

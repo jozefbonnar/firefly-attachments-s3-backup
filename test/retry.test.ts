@@ -73,10 +73,29 @@ describe("loadEnv", () => {
     assert.equal(env.FIREFLY_URL, "https://firefly.example");
     assert.equal(env.DRY_RUN, true);
     assert.equal(env.S3_FORCE_PATH_STYLE, false);
+    assert.equal(env.S3_PREFIX, "firefly-attachments");
   });
 
-  it("defaults path-style on when a custom endpoint is set", () => {
-    const env = loadEnv({ ...base, S3_ENDPOINT: "https://s3.us-west-004.backblazeb2.com" }, ["node"]);
+  it("keeps virtual-hosted style when a custom endpoint is set and the override is unset", () => {
+    const env = loadEnv({ ...base, S3_ENDPOINT: "https://t3.storageapi.dev" }, ["node"]);
+    assert.equal(env.S3_FORCE_PATH_STYLE, false);
+  });
+
+  it("honours S3_FORCE_PATH_STYLE=true as an override", () => {
+    const env = loadEnv(
+      { ...base, S3_ENDPOINT: "https://minio.example:9000", S3_FORCE_PATH_STYLE: "true" },
+      ["node"],
+    );
     assert.equal(env.S3_FORCE_PATH_STYLE, true);
+  });
+
+  it("defaults S3_PREFIX to firefly-attachments when unset", () => {
+    const env = loadEnv(base, ["node"]);
+    assert.equal(env.S3_PREFIX, "firefly-attachments");
+  });
+
+  it("treats an explicitly empty S3_PREFIX as the bucket root", () => {
+    const env = loadEnv({ ...base, S3_PREFIX: "" }, ["node"]);
+    assert.equal(env.S3_PREFIX, "");
   });
 });

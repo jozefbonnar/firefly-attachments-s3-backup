@@ -53,18 +53,15 @@ const integer = (env: NodeJS.ProcessEnv, name: string, fallback: number, min: nu
 
 const normalizeUrl = (value: string): string => value.trim().replace(/\/+$/, "");
 
-const DEFAULT_S3_PREFIX = "firefly-attachments";
-
 const normalizePrefix = (value: string): string => value.trim().replace(/^\/+|\/+$/g, "");
 
-/** Unset uses the default folder. An explicit empty value stores objects at the bucket root. */
-const prefixFromEnv = (env: NodeJS.ProcessEnv): string => {
-  if (env.S3_PREFIX == null) return DEFAULT_S3_PREFIX;
-  return normalizePrefix(env.S3_PREFIX);
+const forcePathStyle = (env: NodeJS.ProcessEnv, endpoint: string): boolean => {
+  const raw = env.S3_FORCE_PATH_STYLE;
+  if (truthy(raw)) return true;
+  if (falsy(raw)) return false;
+  // Custom endpoints (R2, B2, MinIO) are more reliable with path-style URLs.
+  return endpoint.length > 0;
 };
-
-/** Virtual-hosted style unless the override is explicitly true. */
-const forcePathStyle = (env: NodeJS.ProcessEnv): boolean => truthy(env.S3_FORCE_PATH_STYLE);
 
 export const loadEnv = (env: NodeJS.ProcessEnv = process.env, argv: string[] = process.argv): Env => {
   const endpoint = optional(env, "S3_ENDPOINT");
@@ -78,8 +75,8 @@ export const loadEnv = (env: NodeJS.ProcessEnv = process.env, argv: string[] = p
     S3_BUCKET: required(env, "S3_BUCKET"),
     S3_ACCESS_KEY_ID: required(env, "S3_ACCESS_KEY_ID"),
     S3_SECRET_ACCESS_KEY: required(env, "S3_SECRET_ACCESS_KEY"),
-    S3_PREFIX: prefixFromEnv(env),
-    S3_FORCE_PATH_STYLE: forcePathStyle(env),
+    S3_PREFIX: normalizePrefix(optional(env, "S3_PREFIX")),
+    S3_FORCE_PATH_STYLE: forcePathStyle(env, endpoint),
     PRUNE_DELETED: truthy(env.PRUNE_DELETED),
     DRY_RUN: dryRunFlag || truthy(env.DRY_RUN),
     LOOKUP_TRANSACTIONS: env.LOOKUP_TRANSACTIONS == null || env.LOOKUP_TRANSACTIONS.trim() === ""

@@ -6,12 +6,7 @@ Inspired by [davidahill/railway-mysql-backup](https://github.com/davidahill/rail
 
 ## Deploy on Railway
 
-<!--
-  After this repository is published as a Railway template, replace
-  REPLACE_WITH_TEMPLATE_CODE in the URL below with the template code
-  (or slug) from the template's share page.
--->
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/REPLACE_WITH_TEMPLATE_CODE)
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/firefly-iii-attachments-s3-backup)
 
 The template creates this cron service and a Railway Bucket, then wires the bucket credentials in as reference variables. You supply the Firefly III URL and a personal access token.
 
